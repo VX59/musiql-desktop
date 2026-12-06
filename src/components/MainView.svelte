@@ -7,7 +7,7 @@
     import { onMount, onDestroy } from 'svelte';
     import { get } from 'svelte/store';
     import { searchAdvanced, streamNLSearch, getAlbum, getArtist } from '../api/musiql.js';
-    import { currentHistId, getProgress, queueFront } from '../stores/player.js';
+    import { currentHistId, getProgress, playNow } from '../stores/player.js';
     import SearchBar from './SearchBar.svelte';
     import ResultsTable from './ResultsTable.svelte';
     import QueueModal from './QueueModal.svelte';
@@ -173,12 +173,15 @@
             } else if (event === 'result') {
                 finished = true;
                 const tracks = data?.tracks ?? [];
-                queueFront(tracks);
+                playNow(tracks).catch((err) => {
+                    console.error('[nl-search] playback failed', err);
+                    showToast('Could not start playback.', 'error');
+                });
                 if (trigger !== 'ask_instead') {
                     searchResults = { results: tracks, num_results: tracks.length, nl_fallback: true };
                 }
                 const added = tracks.length > 0
-                    ? `Queued ${tracks.length} track${tracks.length === 1 ? '' : 's'}. `
+                    ? `Playing ${tracks[0].title}` + (tracks.length > 1 ? ` + ${tracks.length - 1} queued. ` : '. ')
                     : '';
                 showToast(`${added}${data?.reason ?? ''}`.trim() || 'Nothing found.');
                 console.debug('[nl-search] trace', data?.trace);

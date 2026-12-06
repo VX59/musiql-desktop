@@ -20,6 +20,15 @@ export function queueFront(tracks) {
     queue.update(q => [...tracks, ...q]);
 }
 
+// Play the first track now and put the rest at the front of the queue,
+// ahead of whatever was already queued.
+export async function playNow(tracks) {
+    if (!tracks || tracks.length === 0) return;
+    const [first, ...rest] = tracks;
+    queueFront(rest);
+    await playRecord(first);
+}
+
 export function getProgress() {
     if (!audioEl || get(currentHistId) === 0) return 1.0;
     const track = get(currentTrack);
