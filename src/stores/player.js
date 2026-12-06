@@ -15,6 +15,11 @@ export function registerAudioElement(el) {
     audioEl = el;
 }
 
+export function queueFront(tracks) {
+    if (!tracks || tracks.length === 0) return;
+    queue.update(q => [...tracks, ...q]);
+}
+
 export function getProgress() {
     if (!audioEl || get(currentHistId) === 0) return 1.0;
     const track = get(currentTrack);
