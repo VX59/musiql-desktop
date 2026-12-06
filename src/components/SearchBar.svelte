@@ -16,7 +16,8 @@
     <input
         bind:value={searchTerm}
         type="text"
-        placeholder="Search titles, artists or albums"
+        placeholder="Search titles, artists or albums — or just ask, e.g. “play what I’ve been listening to a lot this week”"
+        title="Type a name to search, or describe what you want to hear in plain words"
         on:keydown={handleKeydown}
     />
     <button on:click={handleSearch}>Search</button>
