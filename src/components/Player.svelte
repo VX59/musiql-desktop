@@ -8,8 +8,8 @@
     } from '../stores/player.js';
     import { addToLibrary, removeFromLibrary, reportRecording, getSkips } from '../api/musiql.js';
 
-    export let onQueue = () => {};
-    export let queueOpen = false;
+    // (track) => void: show tracks that sound like this one.
+    export let onLike = () => {};
     export let onArtistClick = () => {};
     export let onAlbumClick = () => {};
 
@@ -143,21 +143,32 @@ function togglePlay() {
     onMount(() => {
         registerAudioElement(audioEl);
 
-        audioEl.addEventListener('ended', playNextFromQueue);
-        audioEl.addEventListener('timeupdate', () => {
-            currentTime = audioEl.currentTime;
+        // Keep the element: `audioEl` is nulled when this component is
+        // destroyed, and every listener is removed then too, so a late
+        // timeupdate can't read a null element.
+        const el = audioEl;
+        const onTimeUpdate = () => {
+            currentTime = el.currentTime;
             drawWaveform();
-        });
-        audioEl.addEventListener('loadedmetadata', () => {
-            duration = audioEl.duration;
-            const src = audioEl.src;
+        };
+        const onLoadedMetadata = () => {
+            duration = el.duration;
+            const src = el.src;
             if (src && src !== _waveformUri) {
                 _waveformUri = src;
                 computeWaveform(src);
             }
-        });
-        audioEl.addEventListener('play', () => { paused = false; });
-        audioEl.addEventListener('pause', () => { paused = true; });
+        };
+        const onPlay = () => { paused = false; };
+        const onPause = () => { paused = true; };
+        const listeners = [
+            ['ended', playNextFromQueue],
+            ['timeupdate', onTimeUpdate],
+            ['loadedmetadata', onLoadedMetadata],
+            ['play', onPlay],
+            ['pause', onPause],
+        ];
+        for (const [event, fn] of listeners) el.addEventListener(event, fn);
 
         window.sample = playNextFromQueue;
 
@@ -171,7 +182,7 @@ function togglePlay() {
         setTimeout(() => { if (canvasEl) ro.observe(canvasEl); }, 0);
 
         return () => {
-            audioEl.removeEventListener('ended', playNextFromQueue);
+            for (const [event, fn] of listeners) el.removeEventListener(event, fn);
             ro.disconnect();
         };
     });
@@ -280,11 +291,11 @@ function togglePlay() {
             </div>
         </div>
         {#if $currentTrack}
+            <button class="ctrl-btn" on:click={() => onLike($currentTrack)}>like</button>
             <button class="ctrl-btn library-btn" on:click={handleLibraryToggle}>
                 {$currentTrack.in_library ? '-' : '+'}
             </button>
         {/if}
-        <button class="ctrl-btn" class:active={queueOpen} on:click={onQueue}>queue</button>
     </div>
 </div>
 
@@ -691,10 +702,6 @@ function togglePlay() {
             inset 0 2px 5px rgba(0,0,0,0.55),
             0 1px 0 rgba(255,255,255,0.06);
         transform: translateY(1px);
-    }
-    .ctrl-btn.active {
-        background: linear-gradient(to bottom, #1e1e1e 0%, #3a3a3a 100%);
-        box-shadow: inset 0 2px 5px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.06);
     }
     .ctrl-btn.library-btn {
         width: 36px;

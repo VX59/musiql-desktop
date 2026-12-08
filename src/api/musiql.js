@@ -27,13 +27,19 @@ export async function login(username, password) {
     return res.json();
 }
 
-export async function searchAdvanced(term, histId, durationPlayed) {
+// `cursor`: next_cursor from the previous page of the same search.
+export async function searchAdvanced(term, histId, durationPlayed, cursor = null) {
     const res = await fetch(`${config.MUSIQL_API_URL}/search/advanced`, {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ search_term: term, history_id: histId, duration_played: durationPlayed }),
+        body: JSON.stringify({ search_term: term, history_id: histId, duration_played: durationPlayed, cursor }),
     });
-    if (!res.ok) { handleUnauthorized(res); throw new Error(res.status); }
+    if (!res.ok) {
+        handleUnauthorized(res);
+        const body = await res.json().catch(() => null);
+        const detail = body?.detail;
+        throw new Error(typeof detail === 'string' ? detail : detail?.message ?? res.status);
+    }
     return res.json();
 }
 
@@ -145,6 +151,25 @@ export async function getArtist(artistUri) {
     return res.json();
 }
 
+export async function likeTrack(uri) {
+    const res = await fetch(`${config.MUSIQL_API_URL}/like/${uri}`, {
+        headers: headers(),
+    });
+    if (!res.ok) { handleUnauthorized(res); throw new Error(res.status); }
+    return res.json();
+}
+
+// Tracks that sound like all of `uris` together (their embeddings averaged).
+export async function likeSeeds(uris) {
+    const res = await fetch(`${config.MUSIQL_API_URL}/like`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ uris }),
+    });
+    if (!res.ok) { handleUnauthorized(res); throw new Error(res.status); }
+    return res.json();
+}
+
 export async function getSkips(uri) {
     const res = await fetch(`${config.MUSIQL_API_URL}/skips/${uri}`, {
         headers: headers(),
@@ -153,11 +178,12 @@ export async function getSkips(uri) {
     return res.json();
 }
 
-export async function streamNLSearch(query, trigger, { signal, onEvent } = {}) {
+// scope "history" limits the answer to songs the user has played.
+export async function streamNLSearch(query, trigger, { signal, onEvent, scope } = {}) {
     const res = await fetch(`${config.MUSIQL_API_URL}/search/nl`, {
         method: 'POST',
         headers: { ...headers(), 'Accept': 'text/event-stream' },
-        body: JSON.stringify({ query, trigger }),
+        body: JSON.stringify({ query, trigger, scope: scope ?? 'all' }),
         signal,
     });
     if (!res.ok) {

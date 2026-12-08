@@ -1,6 +1,12 @@
 <script>
     import { externalSearch, requestMusic } from '../api/musiql.js';
 
+    // Set by the main search bar when a query has no library match:
+    // { term, id }. A new id runs a Spotify search across every type, so the
+    // same term can be re-sent and still trigger a fresh search.
+    export let prefill = null;
+    let lastPrefillId = null;
+
     const SOURCE_TYPES = [
         { value: 'track',    label: 'Tracks',    enabled: true },
         { value: 'album',    label: 'Albums',    enabled: true },
@@ -31,6 +37,14 @@
 
     $: hasResults = tracks.length > 0 || albums.length > 0 || playlists.length > 0;
 
+    $: if (prefill && prefill.id !== lastPrefillId) {
+        lastPrefillId = prefill.id;
+        mode = 'search';
+        searchTerm = prefill.term;
+        selectedTypes = SOURCE_TYPES.filter(t => t.enabled).map(t => t.value);
+        handleSearch();
+    }
+
     function switchMode(m) {
         mode = m;
         error = null;
@@ -44,8 +58,13 @@
         }
     }
 
+    // Only the latest search may write results, so a slow earlier response
+    // can't overwrite a newer one.
+    let searchSeq = 0;
+
     async function handleSearch() {
         if (!searchTerm.trim() || selectedTypes.length === 0) return;
+        const seq = ++searchSeq;
         loading = true;
         error = null;
         tracks = [];
@@ -53,13 +72,14 @@
         playlists = [];
         try {
             const data = await externalSearch(searchTerm.trim(), selectedTypes);
+            if (seq !== searchSeq) return;
             tracks = data.tracks ?? [];
             albums = data.albums ?? [];
             playlists = data.playlists ?? [];
         } catch (e) {
-            error = `Search failed (${e.message})`;
+            if (seq === searchSeq) error = `Search failed (${e.message})`;
         } finally {
-            loading = false;
+            if (seq === searchSeq) loading = false;
         }
     }
 

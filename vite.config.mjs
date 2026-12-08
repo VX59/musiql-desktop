@@ -3,8 +3,8 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // API path prefixes the app calls (see src/api/musiql.js).
 const API_PATHS = [
-    'album', 'artist', 'external', 'library', 'log', 'login', 'report',
-    'sample', 'search', 'serve', 'skips', 'upload',
+    'album', 'artist', 'external', 'library', 'like', 'log', 'login',
+    'report', 'sample', 'search', 'serve', 'skips', 'upload',
 ];
 
 export default defineConfig(({ mode }) => {
