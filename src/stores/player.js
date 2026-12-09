@@ -15,6 +15,20 @@ export function registerAudioElement(el) {
     audioEl = el;
 }
 
+export function queueFront(tracks) {
+    if (!tracks || tracks.length === 0) return;
+    queue.update(q => [...tracks, ...q]);
+}
+
+// Play the first track now and put the rest at the front of the queue,
+// ahead of whatever was already queued.
+export async function playNow(tracks) {
+    if (!tracks || tracks.length === 0) return;
+    const [first, ...rest] = tracks;
+    queueFront(rest);
+    await playRecord(first);
+}
+
 export function getProgress() {
     if (!audioEl || get(currentHistId) === 0) return 1.0;
     const track = get(currentTrack);
@@ -26,7 +40,12 @@ export function getProgress() {
 
 async function _loadAndPlay(record) {
     const histId = get(currentHistId);
-    await logEngagement(histId, getProgress());
+    try {
+        await logEngagement(histId, getProgress());
+    } catch (err) {
+        // Losing one engagement record shouldn't stop playback.
+        console.error('[_loadAndPlay] logEngagement failed:', err);
+    }
 
     const res = await serveMusic(record.uri);
     const newHistId = res.headers.get('X-history-id');
@@ -38,7 +57,9 @@ async function _loadAndPlay(record) {
         const { url } = await res.json();
         if (audioEl) {
             audioEl.src = url;
-            audioEl.play();
+            audioEl.play().catch(err => {
+                console.error('[_loadAndPlay] audio play() rejected:', err);
+            });
         }
     }
 }
@@ -64,31 +85,61 @@ export async function playPrevious() {
     await _loadAndPlay(prev);
 }
 
-export async function playNextFromQueue() {
-    const uri = get(lastUri);
+// Only one /sample request at a time; concurrent callers share it.
+let backlogRefill = null;
 
-    let backlog = get(queueBacklog);
-    if (backlog.length === 0) {
+// Append recommendations to the backlog. Never rejects: a failed or
+// malformed response just leaves the backlog as it was.
+function refillBacklog(seedUri) {
+    if (backlogRefill) return backlogRefill;
+    backlogRefill = (async () => {
         try {
-            backlog = await sampleNext(uri);
-            queueBacklog.set(backlog);
+            const samples = await sampleNext(seedUri);
+            if (Array.isArray(samples)) {
+                queueBacklog.update(b => [...b, ...samples]);
+            } else {
+                console.error('[refillBacklog] /sample returned a non-array:', samples);
+            }
         } catch (err) {
-            console.error('[playNextFromQueue] sampleNext failed:', err);
-            backlog = [];
+            console.error('[refillBacklog] sampleNext failed:', err);
+        } finally {
+            backlogRefill = null;
         }
-    }
+    })();
+    return backlogRefill;
+}
 
-    const q = get(queue);
-    const newQ = [...q];
-    const newBacklog = [...backlog];
+function topUpQueue() {
+    const newQ = [...get(queue)];
+    const newBacklog = [...get(queueBacklog)];
     while (newQ.length < QUEUE_SIZE && newBacklog.length > 0) {
         newQ.push({ ...newBacklog.shift(), in_library: true });
     }
     queue.set(newQ);
     queueBacklog.set(newBacklog);
+}
 
-    if (newQ.length === 0) return;
-    const [next, ...rest] = newQ;
-    queue.set(rest);
-    await playRecord(next);
+export async function playNextFromQueue() {
+    const seedUri = get(lastUri);
+    try {
+        // Block on /sample only when there is nothing else to play.
+        if (get(queue).length === 0 && get(queueBacklog).length === 0) {
+            await refillBacklog(seedUri);
+        }
+        topUpQueue();
+
+        const q = get(queue);
+        if (q.length === 0) return;
+        const [next, ...rest] = q;
+        queue.set(rest);
+
+        // Otherwise refill in the background while the next track loads.
+        if (get(queueBacklog).length === 0) {
+            refillBacklog(seedUri).then(topUpQueue);
+        }
+
+        await playRecord(next);
+    } catch (err) {
+        console.error('[playNextFromQueue] failed to advance:', err);
+    }
 }

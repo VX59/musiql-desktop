@@ -2,3 +2,4 @@ node_modules
 dist
 *.pyc
 package-lock.json
+*.local

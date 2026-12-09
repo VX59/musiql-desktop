@@ -27,13 +27,19 @@ export async function login(username, password) {
     return res.json();
 }
 
-export async function searchAdvanced(term, histId, durationPlayed) {
+// `cursor`: next_cursor from the previous page of the same search.
+export async function searchAdvanced(term, histId, durationPlayed, cursor = null) {
     const res = await fetch(`${config.MUSIQL_API_URL}/search/advanced`, {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ search_term: term, history_id: histId, duration_played: durationPlayed }),
+        body: JSON.stringify({ search_term: term, history_id: histId, duration_played: durationPlayed, cursor }),
     });
-    if (!res.ok) { handleUnauthorized(res); throw new Error(res.status); }
+    if (!res.ok) {
+        handleUnauthorized(res);
+        const body = await res.json().catch(() => null);
+        const detail = body?.detail;
+        throw new Error(typeof detail === 'string' ? detail : detail?.message ?? res.status);
+    }
     return res.json();
 }
 
@@ -145,10 +151,82 @@ export async function getArtist(artistUri) {
     return res.json();
 }
 
+export async function likeTrack(uri) {
+    const res = await fetch(`${config.MUSIQL_API_URL}/like/${uri}`, {
+        headers: headers(),
+    });
+    if (!res.ok) { handleUnauthorized(res); throw new Error(res.status); }
+    return res.json();
+}
+
+// Tracks that sound like all of `uris` together (their embeddings averaged).
+export async function likeSeeds(uris) {
+    const res = await fetch(`${config.MUSIQL_API_URL}/like`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ uris }),
+    });
+    if (!res.ok) { handleUnauthorized(res); throw new Error(res.status); }
+    return res.json();
+}
+
 export async function getSkips(uri) {
     const res = await fetch(`${config.MUSIQL_API_URL}/skips/${uri}`, {
         headers: headers(),
     });
     if (!res.ok) { handleUnauthorized(res); throw new Error(res.status); }
     return res.json();
+}
+
+// scope "history" limits the answer to songs the user has played.
+export async function streamNLSearch(query, trigger, { signal, onEvent, scope } = {}) {
+    const res = await fetch(`${config.MUSIQL_API_URL}/search/nl`, {
+        method: 'POST',
+        headers: { ...headers(), 'Accept': 'text/event-stream' },
+        body: JSON.stringify({ query, trigger, scope: scope ?? 'all' }),
+        signal,
+    });
+    if (!res.ok) {
+        handleUnauthorized(res);
+        const body = await res.json().catch(() => null);
+        const detail = body?.detail;
+        const err = new Error(typeof detail === 'string' ? detail : detail?.message ?? res.status);
+        err.status = res.status;
+        throw err;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    function dispatch(frame) {
+        let event = 'message';
+        const dataLines = [];
+        for (const line of frame.split('\n')) {
+            if (line.startsWith('event:')) event = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
+        }
+        if (dataLines.length === 0) return;
+        let data;
+        try {
+            data = JSON.parse(dataLines.join('\n'));
+        } catch {
+            data = dataLines.join('\n');
+        }
+        onEvent?.(event, data);
+    }
+
+    while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        // normalise CRLF on the whole buffer so a \r\n split across chunks is handled
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+        let idx;
+        while ((idx = buffer.indexOf('\n\n')) >= 0) {
+            dispatch(buffer.slice(0, idx));
+            buffer = buffer.slice(idx + 2);
+        }
+    }
+    buffer = (buffer + decoder.decode()).replace(/\r\n?/g, '\n');
+    if (buffer.trim()) dispatch(buffer);
 }

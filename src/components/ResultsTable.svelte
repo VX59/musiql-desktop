@@ -1,4 +1,5 @@
 <script>
+    import { onMount, onDestroy } from 'svelte';
     import { playRecord, queue } from '../stores/player.js';
     import { addToLibrary, removeFromLibrary } from '../api/musiql.js';
 
@@ -6,9 +7,44 @@
     export let resultCount = 0;
     export let onAlbumClick = null;
     export let onArtistClick = null;
+    // (row) => void: show tracks that sound like this one. No button if unset.
+    export let onLike = null;
+
+    // Infinite scroll: onLoadMore() is called when the end of the list comes
+    // near while hasMore is set; the parent appends the next page to results.
+    export let hasMore = false;
+    export let onLoadMore = null;
 
     let rows = [];
     $: rows = results.map(r => ({ ...r }));
+
+    let sentinel;
+    let observer;
+
+    // The nearest ancestor that scrolls, so the observer's margin applies to it.
+    function scrollParent(el) {
+        for (let p = el.parentElement; p; p = p.parentElement) {
+            if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+        }
+        return null;
+    }
+
+    onMount(() => {
+        observer = new IntersectionObserver((entries) => {
+            if (entries[0].isIntersecting && hasMore) onLoadMore?.();
+        }, { root: scrollParent(sentinel), rootMargin: '0px 0px 600px 0px' });
+        observer.observe(sentinel);
+    });
+    onDestroy(() => observer?.disconnect());
+
+    // Re-observe after each page: if the end is still in view (the page did
+    // not fill the panel) the observer reports it again and the next page loads.
+    $: if (observer && sentinel) {
+        rows;
+        hasMore;
+        observer.unobserve(sentinel);
+        observer.observe(sentinel);
+    }
 
     function handleQueue(e, record) {
         e.stopPropagation();
@@ -24,6 +60,8 @@
             await addToLibrary(record.uri);
             rows[i] = { ...rows[i], in_library: true };
         }
+        // rows are rebuilt from results when a page is appended; keep the toggle.
+        results[i].in_library = rows[i].in_library;
         rows = [...rows];
     }
 </script>
@@ -72,6 +110,9 @@
                     </td>
                     <td>{row.added_by}</td>
                     <td class="button-col">
+                        {#if onLike}
+                            <button on:click={(e) => { e.stopPropagation(); onLike(row); }}>like</button>
+                        {/if}
                         <button on:click={(e) => handleQueue(e, row)}>queue</button>
                         <button class="library-btn" on:click={(e) => handleLibraryToggle(e, row, i)}>
                             {row.in_library ? '-' : '+'}
@@ -81,6 +122,7 @@
             {/each}
         </tbody>
     </table>
+    <div class="scroll-sentinel" bind:this={sentinel}></div>
 </div>
 
 <style>
@@ -91,6 +133,9 @@
     }
     .results-scroll {
         height: 100%;
+    }
+    .scroll-sentinel {
+        height: 1px;
     }
     .results-table {
         width: 100%;

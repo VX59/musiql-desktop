@@ -4,6 +4,8 @@
 
     export let album;
     export let onArtistClick = null;
+    // (row) => void: show tracks that sound like this one. No button if unset.
+    export let onLike = null;
 
     let rows = [];
     $: rows = (album.tracks ?? []).map(t => ({ ...t }));
@@ -81,6 +83,9 @@
                         </td>
                         <td class="track-title">{row.title}</td>
                         <td class="button-col">
+                            {#if onLike}
+                                <button on:click={(e) => { e.stopPropagation(); onLike(row); }}>like</button>
+                            {/if}
                             <button on:click={(e) => handleQueue(e, row)}>queue</button>
                             <button class="library-btn" on:click={(e) => handleLibraryToggle(e, row, i)}>
                                 {row.in_library ? '-' : '+'}
