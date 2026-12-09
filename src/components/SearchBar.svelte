@@ -244,25 +244,26 @@
     .chip {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 2px 8px;
-        border-radius: 10px;
+        gap: 5px;
+        height: 22px;
+        padding: 0 7px;
+        border-radius: 2px;
         font-size: 12px;
         font-weight: 600;
+        line-height: 1;
+        letter-spacing: 0.02em;
         white-space: nowrap;
         user-select: none;
     }
     .chip-play, .chip-queue, .chip-like, .chip-find, .chip-library, .chip-history {
         color: #fff;
-        text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
     }
-    .chip-play    { background: #16a34a; }
-    .chip-queue   { background: #2563eb; }
-    .chip-like    { background: #ea580c; }
-    .chip-find    { background: #0d9488; }
-    .chip-library { background: #9333ea; }
-    .chip-history { background: #db2777; }
+    .chip-play    { background: #15803d; }
+    .chip-queue   { background: #1d4ed8; }
+    .chip-like    { background: #c2410c; }
+    .chip-find    { background: #0f766e; }
+    .chip-library { background: #7e22ce; }
+    .chip-history { background: #be185d; }
     .chip-x {
         padding: 0;
         border: none;

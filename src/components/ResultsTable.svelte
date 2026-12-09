@@ -77,7 +77,6 @@
                 <th>Artist</th>
                 <th>Title</th>
                 <th>Album</th>
-                <th>Added By</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -108,7 +107,6 @@
                             {row.album}
                         {/if}
                     </td>
-                    <td>{row.added_by}</td>
                     <td class="button-col">
                         {#if onLike}
                             <button on:click={(e) => { e.stopPropagation(); onLike(row); }}>like</button>
